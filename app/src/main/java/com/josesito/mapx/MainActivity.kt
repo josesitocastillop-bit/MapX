@@ -23,7 +23,7 @@ class MainActivity : Activity() {
         zona = FrameLayout(this)
         raiz.addView(zona, FrameLayout.LayoutParams(-1, -1))
         titulo = TextView(this).apply {
-            text = "MapX v0.2 - Toca para agregar botones"
+            text = "MapX v0.3 - Toca para agregar, arrastra para mover"
             textSize = 18f
             setTextColor(Color.WHITE)
             setPadding(24, 16, 24, 16)
@@ -35,7 +35,7 @@ class MainActivity : Activity() {
             setOnClickListener {
                 zona.removeAllViews()
                 contador = 0
-                titulo.text = "MapX v0.2 - Toca para agregar botones"
+                titulo.text = "MapX v0.3 - Toca para agregar, arrastra para mover"
             }
         }
         val paramsLimpiar = FrameLayout.LayoutParams(-2, -2).apply {
@@ -47,7 +47,7 @@ class MainActivity : Activity() {
             if (evento.action == MotionEvent.ACTION_DOWN) {
                 contador++
                 agregarBoton(evento.x.toInt(), evento.y.toInt(), contador)
-                titulo.text = "MapX v0.2 - Botones: $contador"
+                titulo.text = "MapX v0.3 - Botones: $contador"
             }
             true
         }
@@ -71,6 +71,23 @@ class MainActivity : Activity() {
         val params = FrameLayout.LayoutParams(tamano, tamano).apply {
             leftMargin = x - tamano / 2
             topMargin = y - tamano / 2
+        }
+        var dx = 0f
+        var dy = 0f
+        boton.setOnTouchListener { vista, evento ->
+            when (evento.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dx = evento.rawX - params.leftMargin
+                    dy = evento.rawY - params.topMargin
+                    vista.bringToFront()
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    params.leftMargin = (evento.rawX - dx).toInt()
+                    params.topMargin = (evento.rawY - dy).toInt()
+                    vista.layoutParams = params
+                }
+            }
+            true
         }
         zona.addView(boton, params)
     }
