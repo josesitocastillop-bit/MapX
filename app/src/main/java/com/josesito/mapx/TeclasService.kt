@@ -19,12 +19,11 @@ class TeclasService : AccessibilityService() {
         }
         if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
             val nombre = nombreTecla(event.keyCode)
-            val keymap = prefs.getString("keymap", "VACIO") ?: "VACIO"
-            Toast.makeText(this, "Tecla:$nombre Mapa:$keymap", Toast.LENGTH_LONG).show()
+            val keymap = prefs.getString("keymap", "") ?: ""
             for (parte in keymap.split(";")) {
                 val c = parte.split("|")
                 if (c.size == 5 && c[0] == "tocar" && c[1].trim() == nombre) {
-                    val x = c[2].toInt() + c[4].toInt() / 2
+                    val x = c[2].toInt() + c[4].toInt() / 2 + 120
                     val y = c[3].toInt() + c[4].toInt() / 2
                     tocar(x.toFloat(), y.toFloat())
                     return true
