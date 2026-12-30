@@ -14,53 +14,51 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.TextView
+import android.widget.Toast
 import kotlin.math.abs
 
 class OverlayService : Service() {
     private lateinit var wm: WindowManager
     private var botonM: TextView? = null
+    private var paramsM: WindowManager.LayoutParams? = null
     private var menu: LinearLayout? = null
     private var barraEditar: LinearLayout? = null
-    private var panelSensi: LinearLayout? = null
-    private val botones = mutableListOf<TextView>()
-    private var contador = 0
-    private var tamano = 140
+    private var panelAgregar: LinearLayout? = null
+    private var panelConfig: LinearLayout? = null
+    private var barraSeleccion: LinearLayout? = null
+    private var textoXY: TextView? = null
+
+    data class Componente(val tipo: String, val vista: TextView, var tamano: Int)
+    private val componentes = mutableListOf<Componente>()
+    private var seleccionado: Componente? = null
 
     private fun params(w: Int, h: Int, x: Int, y: Int) =
-        WindowManager.LayoutParams(
-            w, h,
+        WindowManager.LayoutParams(w, h,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
-        ).apply {
+            PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             this.x = x; this.y = y
         }
 
-    private fun circulo(fondo: Int): GradientDrawable =
-        GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(fondo)
-            setStroke(3, Color.WHITE)
-        }
+    private fun circulo(fondo: Int) = GradientDrawable().apply {
+        shape = GradientDrawable.OVAL; setColor(fondo); setStroke(3, Color.WHITE)
+    }
 
     private fun hacerMovible(v: View, p: WindowManager.LayoutParams, alTocar: (() -> Unit)? = null) {
         var ix = 0; var iy = 0; var tx = 0f; var ty = 0f; var movio = false
         v.setOnTouchListener { _, e ->
             when (e.action) {
-                MotionEvent.ACTION_DOWN -> {
-                    ix = p.x; iy = p.y; tx = e.rawX; ty = e.rawY; movio = false; true
-                }
+                MotionEvent.ACTION_DOWN -> { ix = p.x; iy = p.y; tx = e.rawX; ty = e.rawY; movio = false; true }
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (e.rawX - tx).toInt(); val dy = (e.rawY - ty).toInt()
                     if (abs(dx) > 12 || abs(dy) > 12) movio = true
                     p.x = ix + dx; p.y = iy + dy
-                    wm.updateViewLayout(v, p); true
-                }
-                MotionEvent.ACTION_UP -> {
-                    if (!movio) alTocar?.invoke()
+                    wm.updateViewLayout(v, p)
+                    if (seleccionado?.vista == v) textoXY?.text = "X ${p.x}   Y ${p.y}"
                     true
                 }
+                MotionEvent.ACTION_UP -> { if (!movio) alTocar?.invoke(); true }
                 else -> false
             }
         }
@@ -70,88 +68,120 @@ class OverlayService : Service() {
         super.onCreate()
         wm = getSystemService(WINDOW_SERVICE) as WindowManager
         if (botonM != null) return
-
-        val p = params(130, 130, 40, 200)
+        val p = params(130, 130, 40, 200); paramsM = p
         botonM = TextView(this).apply {
-            text = "M"; textSize = 26f
-            setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = circulo(Color.BLACK)
+            text = "M"; textSize = 26f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; background = circulo(Color.BLACK)
         }
         hacerMovible(botonM!!, p) { alternarMenu() }
         wm.addView(botonM, p)
     }
 
-    private fun botonMenu(texto: String, accion: () -> Unit): Button =
-        Button(this).apply {
-            text = texto; textSize = 16f
-            setTextColor(Color.WHITE); setBackgroundColor(Color.rgb(30, 30, 30))
-            setOnClickListener { accion() }
-        }
+    private fun boton(texto: String, accion: () -> Unit) = Button(this).apply {
+        text = texto; textSize = 16f
+        setTextColor(Color.WHITE); setBackgroundColor(Color.rgb(30, 30, 30))
+        setOnClickListener { accion() }
+    }
 
     private fun alternarMenu() {
         if (menu != null) { cerrarMenu(); return }
         menu = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK); setPadding(16, 16, 16, 16)
-            addView(botonMenu("Editar keymap") { cerrarMenu(); abrirEditar() })
-            addView(botonMenu("Sensibilidad") { cerrarMenu(); abrirSensi() })
-            addView(botonMenu("Ocultar botones") {
-                botones.forEach { it.visibility = if (it.visibility == View.VISIBLE) View.GONE else View.VISIBLE }
-                cerrarMenu()
-            })
-            addView(botonMenu("Cerrar MapX") { stopSelf() })
+            addView(boton("Editar keymap") { cerrarMenu(); abrirEditar() })
+            addView(boton("Cerrar MapX") { stopSelf() })
         }
-        wm.addView(menu, params(520, WindowManager.LayoutParams.WRAP_CONTENT, 190, 200))
+        val mx = (paramsM?.x ?: 40) + 140; val my = paramsM?.y ?: 200
+        wm.addView(menu, params(520, WindowManager.LayoutParams.WRAP_CONTENT, mx, my))
     }
 
-    private fun cerrarMenu() {
-        menu?.let { wm.removeView(it) }; menu = null
-    }
+    private fun cerrarMenu() { menu?.let { wm.removeView(it) }; menu = null }
 
     private fun abrirEditar() {
         if (barraEditar != null) return
         barraEditar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.BLACK); setPadding(12, 12, 12, 12)
-            addView(botonMenu("+ Botón") { agregarBoton() })
-            addView(botonMenu("A-") { cambiarTamano(-20) })
-            addView(botonMenu("A+") { cambiarTamano(20) })
-            addView(botonMenu("Guardar") { cerrarEditar() })
+            addView(boton("Salir") { cerrarEditar() })
+            addView(boton("Agregar componente") { abrirAgregar() })
+            addView(boton("Guardar") {
+                Toast.makeText(this@OverlayService, "Keymap guardado", Toast.LENGTH_SHORT).show()
+                cerrarEditar()
+            })
         }
-        wm.addView(barraEditar, params(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, 40, 40))
-        botones.forEach { it.visibility = View.VISIBLE }
+        wm.addView(barraEditar, params(1150, WindowManager.LayoutParams.WRAP_CONTENT, 650, 40))
+        componentes.forEach { it.vista.visibility = View.VISIBLE }
     }
 
     private fun cerrarEditar() {
         barraEditar?.let { wm.removeView(it) }; barraEditar = null
+        cerrarAgregar(); cerrarSeleccion(); cerrarConfig()
     }
 
-    private fun agregarBoton() {
-        contador++
-        val p = params(tamano, tamano, 300 + contador * 40, 400)
-        val b = TextView(this).apply {
-            text = "B$contador"; textSize = 18f
-            setTextColor(Color.WHITE); gravity = Gravity.CENTER
-            background = circulo(Color.argb(160, 0, 0, 0))
+    private fun abrirAgregar() {
+        if (panelAgregar != null) { cerrarAgregar(); return }
+        panelAgregar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.BLACK); setPadding(24, 24, 24, 24)
+            addView(TextView(this@OverlayService).apply {
+                text = "Agregar componente"; textSize = 22f; setTextColor(Color.WHITE)
+            })
+            addView(boton("Tocar") { agregar("tocar", "Vacío", 140); cerrarAgregar() })
+            addView(boton("Joystick") { agregar("joystick", "WASD", 300); cerrarAgregar() })
+            addView(boton("Vista FPS") {
+                if (componentes.any { it.tipo == "vista" }) {
+                    Toast.makeText(this@OverlayService, "Solo puedes agregar una Vista FPS", Toast.LENGTH_SHORT).show()
+                } else { agregar("vista", "Vista", 160); cerrarAgregar() }
+            })
+            addView(boton("Vista libre") { agregar("vista_libre", "Vista libre", 160); cerrarAgregar() })
+            addView(boton("Desplazamiento del ratón") { agregar("desplazar", "Desplazar", 140); cerrarAgregar() })
+            addView(boton("Cerrar") { cerrarAgregar() })
         }
-        hacerMovible(b, p)
-        botones.add(b)
-        wm.addView(b, p)
+        wm.addView(panelAgregar, params(800, WindowManager.LayoutParams.WRAP_CONTENT, 800, 160))
     }
 
-    private fun cambiarTamano(delta: Int) {
-        tamano = (tamano + delta).coerceIn(60, 320)
-        botones.forEach { b ->
-            val p = b.layoutParams as WindowManager.LayoutParams
-            p.width = tamano; p.height = tamano
-            wm.updateViewLayout(b, p)
+    private fun cerrarAgregar() { panelAgregar?.let { wm.removeView(it) }; panelAgregar = null }
+
+    private fun agregar(tipo: String, etiqueta: String, tamano: Int) {
+        val p = params(tamano, tamano, 1000, 450)
+        val v = TextView(this).apply {
+            text = etiqueta; textSize = 16f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; background = circulo(Color.argb(160, 0, 0, 0))
         }
+        val comp = Componente(tipo, v, tamano)
+        hacerMovible(v, p) { seleccionar(comp) }
+        componentes.add(comp)
+        wm.addView(v, p)
+        seleccionar(comp)
     }
+
+    private fun seleccionar(comp: Componente) {
+        seleccionado = comp
+        cerrarSeleccion()
+        val p = comp.vista.layoutParams as WindowManager.LayoutParams
+        textoXY = TextView(this).apply {
+            text = "X ${p.x}   Y ${p.y}"; textSize = 18f; setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER; setPadding(24, 0, 24, 0)
+        }
+        barraSeleccion = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.BLACK); setPadding(12, 8, 12, 8)
+            addView(boton("✕") {
+                wm.removeView(comp.vista); componentes.remove(comp)
+                seleccionado = null; cerrarSeleccion(); cerrarConfig()
+            })
+            addView(textoXY)
+            addView(boton("⚙ Configurar") { abrirConfig(comp) })
+        }
+        wm.addView(barraSeleccion, params(760, WindowManager.LayoutParams.WRAP_CONTENT, 850, 880))
+    }
+
+    private fun cerrarSeleccion() { barraSeleccion?.let { wm.removeView(it) }; barraSeleccion = null }
 
     private fun filaSensi(titulo: String, clave: String): LinearLayout {
         val prefs = getSharedPreferences("mapx", MODE_PRIVATE)
         var valor = prefs.getFloat(clave, 1.00f)
-        val fila = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 16, 0, 0) }
+        val fila = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 14, 0, 0) }
         val etiqueta = TextView(this).apply {
             setTextColor(Color.WHITE); textSize = 17f
             text = "$titulo: ${"%.2f".format(valor)}"
@@ -175,35 +205,79 @@ class OverlayService : Service() {
             override fun onStartTrackingTouch(s: SeekBar?) {}
             override fun onStopTrackingTouch(s: SeekBar?) {}
         })
-        controles.addView(botonMenu("-") { guardar(valor - 0.01f) })
+        controles.addView(boton("-") { guardar(valor - 0.01f) })
         controles.addView(barra)
-        controles.addView(botonMenu("+") { guardar(valor + 0.01f) })
+        controles.addView(boton("+") { guardar(valor + 0.01f) })
         fila.addView(controles)
         return fila
     }
 
-    private fun abrirSensi() {
-        if (panelSensi != null) return
-        panelSensi = LinearLayout(this).apply {
+    private fun abrirConfig(comp: Componente) {
+        cerrarConfig()
+        panelConfig = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK); setPadding(32, 24, 32, 24)
             addView(TextView(this@OverlayService).apply {
-                text = "Sensibilidad"; textSize = 22f; setTextColor(Color.WHITE)
+                text = when (comp.tipo) {
+                    "vista" -> "Configuración de Vista FPS"
+                    "vista_libre" -> "Configuración de Vista libre"
+                    "joystick" -> "Configuración de Joystick"
+                    "desplazar" -> "Configuración de Desplazamiento"
+                    else -> "Configuración de tecla"
+                }
+                textSize = 22f; setTextColor(Color.WHITE)
             })
-            addView(filaSensi("Vista horizontal", "sensi_x"))
-            addView(filaSensi("Vista vertical", "sensi_y"))
-            addView(filaSensi("Puntero", "sensi_puntero"))
-            addView(botonMenu("Cerrar") {
-                panelSensi?.let { wm.removeView(it) }; panelSensi = null
-            })
+            when (comp.tipo) {
+                "vista", "vista_libre" -> {
+                    addView(filaSensi("Sensibilidad horizontal", "sensi_x"))
+                    addView(filaSensi("Sensibilidad vertical", "sensi_y"))
+                    addView(boton("Tecla cambio ratón/vista: Ratón-M") {
+                        Toast.makeText(this@OverlayService, "Captura de tecla: siguiente paso", Toast.LENGTH_SHORT).show()
+                    })
+                    addView(boton("Restablecer tecla de vista: B") {
+                        Toast.makeText(this@OverlayService, "Captura de tecla: siguiente paso", Toast.LENGTH_SHORT).show()
+                    })
+                }
+                "joystick" -> {
+                    addView(TextView(this@OverlayService).apply {
+                        text = "Teclas: W / A / S / D"; textSize = 17f; setTextColor(Color.WHITE)
+                    })
+                }
+                else -> {
+                    addView(boton("Tecla: ${comp.vista.text}") {
+                        Toast.makeText(this@OverlayService, "Captura de tecla: siguiente paso", Toast.LENGTH_SHORT).show()
+                    })
+                    var modo = 0
+                    val modos = listOf("Presionar", "Toque", "Mantener")
+                    lateinit var btnModo: Button
+                    btnModo = boton("Tipo: Presionar") {
+                        modo = (modo + 1) % modos.size
+                        btnModo.text = "Tipo: ${modos[modo]}"
+                    }
+                    addView(btnModo)
+                }
+            }
+            val filaTamano = LinearLayout(this@OverlayService).apply { orientation = LinearLayout.HORIZONTAL }
+            filaTamano.addView(boton("Tamaño -") { cambiarTamano(comp, -20) })
+            filaTamano.addView(boton("Tamaño +") { cambiarTamano(comp, 20) })
+            addView(filaTamano)
+            addView(boton("Cerrar") { cerrarConfig() })
         }
-        wm.addView(panelSensi, params(900, WindowManager.LayoutParams.WRAP_CONTENT, 200, 120))
+        wm.addView(panelConfig, params(950, WindowManager.LayoutParams.WRAP_CONTENT, 1400, 100))
+    }
+
+    private fun cerrarConfig() { panelConfig?.let { wm.removeView(it) }; panelConfig = null }
+
+    private fun cambiarTamano(comp: Componente, delta: Int) {
+        comp.tamano = (comp.tamano + delta).coerceIn(60, 500)
+        val p = comp.vista.layoutParams as WindowManager.LayoutParams
+        p.width = comp.tamano; p.height = comp.tamano
+        wm.updateViewLayout(comp.vista, p)
     }
 
     override fun onDestroy() {
         cerrarMenu(); cerrarEditar()
-        panelSensi?.let { wm.removeView(it) }
-        botones.forEach { wm.removeView(it) }; botones.clear()
+        componentes.forEach { wm.removeView(it.vista) }; componentes.clear()
         botonM?.let { wm.removeView(it) }; botonM = null
         super.onDestroy()
     }
