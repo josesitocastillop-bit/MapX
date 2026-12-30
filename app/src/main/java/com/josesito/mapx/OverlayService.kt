@@ -76,6 +76,28 @@ class OverlayService : Service() {
         }
         hacerMovible(botonM!!, p) { alternarMenu() }
         wm.addView(botonM, p)
+        cargarKeymap()
+    }
+
+    private fun guardarKeymap() {
+        val datos = componentes.joinToString(";") { comp ->
+            val p = comp.vista.layoutParams as WindowManager.LayoutParams
+            "${comp.tipo}|${comp.vista.text}|${p.x}|${p.y}|${comp.tamano}"
+        }
+        getSharedPreferences("mapx", MODE_PRIVATE).edit()
+            .putString("keymap", datos).apply()
+    }
+
+    private fun cargarKeymap() {
+        val datos = getSharedPreferences("mapx", MODE_PRIVATE)
+            .getString("keymap", "") ?: ""
+        if (datos.isEmpty()) return
+        datos.split(";").forEach { parte ->
+            val c = parte.split("|")
+            if (c.size == 5) {
+                agregar(c[0], c[1], c[4].toInt(), c[2].toInt(), c[3].toInt(), seleccionarAlCrear = false)
+            }
+        }
     }
 
     private fun boton(texto: String, accion: () -> Unit) = Button(this).apply {
@@ -107,6 +129,7 @@ class OverlayService : Service() {
             addView(boton("Salir") { cerrarEditar() })
             addView(boton("Agregar componente") { abrirAgregar() })
             addView(boton("Guardar") {
+                guardarKeymap()
                 Toast.makeText(this@OverlayService, "Keymap guardado", Toast.LENGTH_SHORT).show()
                 cerrarEditar()
             })
@@ -144,9 +167,13 @@ class OverlayService : Service() {
 
     private fun cerrarAgregar() { panelAgregar?.let { wm.removeView(it) }; panelAgregar = null }
 
-    private fun agregar(tipo: String, etiqueta: String, tamano: Int) {
-        val desplazamiento = (componentes.size % 5) * 190
-        val p = params(tamano, tamano, 850 + desplazamiento, 430)
+    private fun agregar(
+        tipo: String, etiqueta: String, tamano: Int,
+        x: Int = 850 + (componentes.size % 5) * 190,
+        y: Int = 430,
+        seleccionarAlCrear: Boolean = true
+    ) {
+        val p = params(tamano, tamano, x, y)
         val v = TextView(this).apply {
             text = etiqueta; textSize = 15f; setTextColor(Color.WHITE)
             gravity = Gravity.CENTER; background = circulo(Color.argb(160, 0, 0, 0))
@@ -156,7 +183,7 @@ class OverlayService : Service() {
         hacerMovible(v, p) { seleccionar(comp) }
         componentes.add(comp)
         wm.addView(v, p)
-        seleccionar(comp)
+        if (seleccionarAlCrear) seleccionar(comp)
     }
 
     private fun seleccionar(comp: Componente) {
@@ -176,9 +203,9 @@ class OverlayService : Service() {
                 seleccionado = null; cerrarSeleccion(); cerrarConfig()
             })
             addView(textoXY)
-            addView(boton("⚙ Configurar") { abrirConfig(comp) })
+            addView(boton("⚙") { abrirConfig(comp) })
         }
-        wm.addView(barraSeleccion, params(950, 130, 720, 190))
+        wm.addView(barraSeleccion, params(850, 130, 780, 190))
     }
 
     private fun cerrarSeleccion() { barraSeleccion?.let { wm.removeView(it) }; barraSeleccion = null }
