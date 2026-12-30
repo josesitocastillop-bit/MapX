@@ -5,7 +5,10 @@ import android.content.Intent
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.Settings
 import android.view.Gravity
 import android.view.MotionEvent
 import android.view.View
@@ -29,6 +32,7 @@ class OverlayService : Service() {
     private var barraSeleccion: LinearLayout? = null
     private var textoXY: TextView? = null
     private var editando = false
+    private val handler = Handler(Looper.getMainLooper())
 
     data class Componente(val tipo: String, val vista: TextView, var tamano: Int)
     private val componentes = mutableListOf<Componente>()
@@ -127,6 +131,12 @@ class OverlayService : Service() {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK); setPadding(16, 16, 16, 16)
             addView(boton("Editar keymap") { cerrarMenu(); abrirEditar() })
+            addView(boton("Activar teclado") {
+                cerrarMenu()
+                val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                startActivity(i)
+            })
             addView(boton("Cerrar MapX") { stopSelf() })
         }
         val mx = (paramsM?.x ?: 40) + 140; val my = paramsM?.y ?: 200
@@ -228,6 +238,29 @@ class OverlayService : Service() {
 
     private fun cerrarSeleccion() { barraSeleccion?.let { wm.removeView(it) }; barraSeleccion = null }
 
+    private fun capturarTecla(comp: Componente, btn: Button) {
+        val prefs = getSharedPreferences("mapx", MODE_PRIVATE)
+        prefs.edit().remove("ultima_tecla")
+            .putBoolean("esperando_tecla", true).apply()
+        btn.text = "Presiona una tecla..."
+        var intentos = 0
+        fun revisar() {
+            val tecla = prefs.getString("ultima_tecla", null)
+            if (tecla != null) {
+                comp.vista.text = tecla
+                btn.text = "Tecla: $tecla"
+                prefs.edit().remove("ultima_tecla").apply()
+            } else if (intentos++ < 100) {
+                handler.postDelayed({ revisar() }, 300)
+            } else {
+                prefs.edit().putBoolean("esperando_tecla", false).apply()
+                btn.text = "Tecla: ${comp.vista.text}"
+                Toast.makeText(this, "No se capturó. ¿Activaste MapX Teclas?", Toast.LENGTH_LONG).show()
+            }
+        }
+        handler.postDelayed({ revisar() }, 300)
+    }
+
     private fun filaSensi(titulo: String, clave: String): LinearLayout {
         val prefs = getSharedPreferences("mapx", MODE_PRIVATE)
         var valor = prefs.getFloat(clave, 1.00f)
@@ -281,12 +314,6 @@ class OverlayService : Service() {
                 "vista", "vista_libre" -> {
                     addView(filaSensi("Sensibilidad horizontal", "sensi_x"))
                     addView(filaSensi("Sensibilidad vertical", "sensi_y"))
-                    addView(boton("Tecla cambio ratón/vista: Ratón-M") {
-                        Toast.makeText(this@OverlayService, "Captura de tecla: siguiente paso", Toast.LENGTH_SHORT).show()
-                    })
-                    addView(boton("Restablecer tecla de vista: B") {
-                        Toast.makeText(this@OverlayService, "Captura de tecla: siguiente paso", Toast.LENGTH_SHORT).show()
-                    })
                 }
                 "joystick" -> {
                     addView(TextView(this@OverlayService).apply {
@@ -294,9 +321,9 @@ class OverlayService : Service() {
                     })
                 }
                 else -> {
-                    addView(boton("Tecla: ${comp.vista.text}") {
-                        Toast.makeText(this@OverlayService, "Captura de tecla: siguiente paso", Toast.LENGTH_SHORT).show()
-                    })
+                    lateinit var btnTecla: Button
+                    btnTecla = boton("Tecla: ${comp.vista.text}") { capturarTecla(comp, btnTecla) }
+                    addView(btnTecla)
                     var modo = 0
                     val modos = listOf("Presionar", "Toque", "Mantener")
                     lateinit var btnModo: Button
