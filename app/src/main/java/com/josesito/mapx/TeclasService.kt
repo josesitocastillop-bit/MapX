@@ -29,44 +29,6 @@ class TeclasService : AccessibilityService() {
             val keymap = prefs.getString("keymap", "") ?: ""
             for (parte in keymap.split(";")) {
                 val c = parte.split("|")
-                if (c.size == 5 && c[0] == "tocar" && c[1] == nombre) {
+                if (c.size == 5 && c[0] == "tocar" && c[1].trim() == nombre) {
                     val x = c[2].toInt() + c[4].toInt() / 2
-                    val y = c[3].toInt() + c[4].toInt() / 2
-                    tocar(x.toFloat(), y.toFloat())
-                    return true
-                }
-            }
-        }
-        return false
-    }
-
-    private fun tocar(x: Float, y: Float) {
-        val camino = Path().apply { moveTo(x, y) }
-        val gesto = GestureDescription.Builder()
-            .addStroke(GestureDescription.StrokeDescription(camino, 0, 80))
-            .build()
-        dispatchGesture(gesto, null, null)
-    }
-
-    private fun nombreTecla(codigo: Int): String = when (codigo) {
-        KeyEvent.KEYCODE_SPACE -> "Space"
-        KeyEvent.KEYCODE_SHIFT_LEFT, KeyEvent.KEYCODE_SHIFT_RIGHT -> "Shift"
-        KeyEvent.KEYCODE_CTRL_LEFT, KeyEvent.KEYCODE_CTRL_RIGHT -> "Ctrl"
-        KeyEvent.KEYCODE_ALT_LEFT, KeyEvent.KEYCODE_ALT_RIGHT -> "Alt"
-        KeyEvent.KEYCODE_TAB -> "Tab"
-        KeyEvent.KEYCODE_ESCAPE -> "Esc"
-        KeyEvent.KEYCODE_ENTER -> "Enter"
-        KeyEvent.KEYCODE_DEL -> "Borrar"
-        KeyEvent.KEYCODE_CAPS_LOCK -> "Bloq Mayús"
-        in KeyEvent.KEYCODE_A..KeyEvent.KEYCODE_Z ->
-            ('A' + (codigo - KeyEvent.KEYCODE_A)).toString()
-        in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9 ->
-            (codigo - KeyEvent.KEYCODE_0).toString()
-        in KeyEvent.KEYCODE_F1..KeyEvent.KEYCODE_F12 ->
-            "F${codigo - KeyEvent.KEYCODE_F1 + 1}"
-        else -> KeyEvent.keyCodeToString(codigo).removePrefix("KEYCODE_")
-    }
-
-    override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
-    override fun onInterrupt() {}
-}
+                    val y = c[3].to
