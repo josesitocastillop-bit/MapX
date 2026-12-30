@@ -79,6 +79,7 @@ class OverlayService : Service() {
 
     private fun boton(texto: String, accion: () -> Unit) = Button(this).apply {
         text = texto; textSize = 16f
+        minHeight = 90; setPadding(20, 8, 20, 8)
         setTextColor(Color.WHITE); setBackgroundColor(Color.rgb(30, 30, 30))
         setOnClickListener { accion() }
     }
@@ -109,7 +110,7 @@ class OverlayService : Service() {
                 cerrarEditar()
             })
         }
-        wm.addView(barraEditar, params(1150, WindowManager.LayoutParams.WRAP_CONTENT, 650, 40))
+        wm.addView(barraEditar, params(1350, WindowManager.LayoutParams.WRAP_CONTENT, 550, 40))
         componentes.forEach { it.vista.visibility = View.VISIBLE }
     }
 
@@ -137,7 +138,7 @@ class OverlayService : Service() {
             addView(boton("Desplazamiento del ratón") { agregar("desplazar", "Desplazar", 140); cerrarAgregar() })
             addView(boton("Cerrar") { cerrarAgregar() })
         }
-        wm.addView(panelAgregar, params(800, WindowManager.LayoutParams.WRAP_CONTENT, 800, 160))
+        wm.addView(panelAgregar, params(800, WindowManager.LayoutParams.WRAP_CONTENT, 800, 60))
     }
 
     private fun cerrarAgregar() { panelAgregar?.let { wm.removeView(it) }; panelAgregar = null }
