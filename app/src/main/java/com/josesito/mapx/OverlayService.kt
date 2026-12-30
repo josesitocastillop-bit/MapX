@@ -28,15 +28,18 @@ class OverlayService : Service() {
     private var panelConfig: ScrollView? = null
     private var barraSeleccion: LinearLayout? = null
     private var textoXY: TextView? = null
+    private var editando = false
 
     data class Componente(val tipo: String, val vista: TextView, var tamano: Int)
     private val componentes = mutableListOf<Componente>()
     private var seleccionado: Componente? = null
 
-    private fun params(w: Int, h: Int, x: Int, y: Int) =
+    private fun params(w: Int, h: Int, x: Int, y: Int, tocable: Boolean = true) =
         WindowManager.LayoutParams(w, h,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            if (tocable) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE,
             PixelFormat.TRANSLUCENT).apply {
             gravity = Gravity.TOP or Gravity.START
             this.x = x; this.y = y
@@ -100,6 +103,17 @@ class OverlayService : Service() {
         }
     }
 
+    private fun bloquearComponentes(bloquear: Boolean) {
+        componentes.forEach { comp ->
+            val p = comp.vista.layoutParams as WindowManager.LayoutParams
+            p.flags = if (bloquear)
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                        WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            else WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            wm.updateViewLayout(comp.vista, p)
+        }
+    }
+
     private fun boton(texto: String, accion: () -> Unit) = Button(this).apply {
         text = texto; textSize = 16f
         minHeight = 80; setPadding(20, 8, 20, 8)
@@ -123,6 +137,8 @@ class OverlayService : Service() {
 
     private fun abrirEditar() {
         if (barraEditar != null) return
+        editando = true
+        bloquearComponentes(false)
         barraEditar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(Color.BLACK); setPadding(12, 12, 12, 12)
@@ -139,6 +155,8 @@ class OverlayService : Service() {
     }
 
     private fun cerrarEditar() {
+        editando = false
+        bloquearComponentes(true)
         barraEditar?.let { wm.removeView(it) }; barraEditar = null
         cerrarAgregar(); cerrarSeleccion(); cerrarConfig()
     }
@@ -173,14 +191,14 @@ class OverlayService : Service() {
         y: Int = 430,
         seleccionarAlCrear: Boolean = true
     ) {
-        val p = params(tamano, tamano, x, y)
+        val p = params(tamano, tamano, x, y, tocable = editando)
         val v = TextView(this).apply {
             text = etiqueta; textSize = 15f; setTextColor(Color.WHITE)
             gravity = Gravity.CENTER; background = circulo(Color.argb(160, 0, 0, 0))
             maxLines = 1
         }
         val comp = Componente(tipo, v, tamano)
-        hacerMovible(v, p) { seleccionar(comp) }
+        hacerMovible(v, p) { if (editando) seleccionar(comp) }
         componentes.add(comp)
         wm.addView(v, p)
         if (seleccionarAlCrear) seleccionar(comp)
@@ -312,7 +330,8 @@ class OverlayService : Service() {
     }
 
     override fun onDestroy() {
-        cerrarMenu(); cerrarEditar()
+        cerrarMenu()
+        if (barraEditar != null) cerrarEditar()
         componentes.forEach { wm.removeView(it.vista) }; componentes.clear()
         botonM?.let { wm.removeView(it) }; botonM = null
         super.onDestroy()
