@@ -3,9 +3,19 @@ import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.GestureDescription
 import android.graphics.Path
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.accessibility.AccessibilityEvent
 import android.widget.Toast
 class TeclasService : AccessibilityService() {
+    private var ultimoAviso = 0L
+    override fun onMotionEvent(event: MotionEvent) {
+        val ahora = System.currentTimeMillis()
+        if (ahora - ultimoAviso > 1000) {
+            ultimoAviso = ahora
+            Toast.makeText(this, "Mouse ${event.action} x=${event.x.toInt()} y=${event.y.toInt()}", Toast.LENGTH_SHORT).show()
+        }
+        super.onMotionEvent(event)
+    }
     override fun onKeyEvent(event: KeyEvent): Boolean {
         val prefs = getSharedPreferences("mapx", MODE_PRIVATE)
         if (prefs.getBoolean("esperando_tecla", false)) {
