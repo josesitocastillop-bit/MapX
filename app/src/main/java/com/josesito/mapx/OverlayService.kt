@@ -12,6 +12,7 @@ import android.view.View
 import android.view.WindowManager
 import android.widget.Button
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -24,7 +25,7 @@ class OverlayService : Service() {
     private var menu: LinearLayout? = null
     private var barraEditar: LinearLayout? = null
     private var panelAgregar: LinearLayout? = null
-    private var panelConfig: LinearLayout? = null
+    private var panelConfig: ScrollView? = null
     private var barraSeleccion: LinearLayout? = null
     private var textoXY: TextView? = null
 
@@ -79,7 +80,7 @@ class OverlayService : Service() {
 
     private fun boton(texto: String, accion: () -> Unit) = Button(this).apply {
         text = texto; textSize = 16f
-        minHeight = 90; setPadding(20, 8, 20, 8)
+        minHeight = 80; setPadding(20, 8, 20, 8)
         setTextColor(Color.WHITE); setBackgroundColor(Color.rgb(30, 30, 30))
         setOnClickListener { accion() }
     }
@@ -110,7 +111,7 @@ class OverlayService : Service() {
                 cerrarEditar()
             })
         }
-        wm.addView(barraEditar, params(1350, WindowManager.LayoutParams.WRAP_CONTENT, 550, 40))
+        wm.addView(barraEditar, params(1350, 130, 550, 40))
         componentes.forEach { it.vista.visibility = View.VISIBLE }
     }
 
@@ -144,10 +145,12 @@ class OverlayService : Service() {
     private fun cerrarAgregar() { panelAgregar?.let { wm.removeView(it) }; panelAgregar = null }
 
     private fun agregar(tipo: String, etiqueta: String, tamano: Int) {
-        val p = params(tamano, tamano, 1000, 450)
+        val desplazamiento = (componentes.size % 5) * 190
+        val p = params(tamano, tamano, 850 + desplazamiento, 430)
         val v = TextView(this).apply {
-            text = etiqueta; textSize = 16f; setTextColor(Color.WHITE)
+            text = etiqueta; textSize = 15f; setTextColor(Color.WHITE)
             gravity = Gravity.CENTER; background = circulo(Color.argb(160, 0, 0, 0))
+            maxLines = 1
         }
         val comp = Componente(tipo, v, tamano)
         hacerMovible(v, p) { seleccionar(comp) }
@@ -166,15 +169,16 @@ class OverlayService : Service() {
         }
         barraSeleccion = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.BLACK); setPadding(12, 8, 12, 8)
-            addView(boton("✕") {
+            addView(boton("✕ Borrar") {
                 wm.removeView(comp.vista); componentes.remove(comp)
                 seleccionado = null; cerrarSeleccion(); cerrarConfig()
             })
             addView(textoXY)
             addView(boton("⚙ Configurar") { abrirConfig(comp) })
         }
-        wm.addView(barraSeleccion, params(760, WindowManager.LayoutParams.WRAP_CONTENT, 850, 880))
+        wm.addView(barraSeleccion, params(950, 130, 720, 190))
     }
 
     private fun cerrarSeleccion() { barraSeleccion?.let { wm.removeView(it) }; barraSeleccion = null }
@@ -215,16 +219,16 @@ class OverlayService : Service() {
 
     private fun abrirConfig(comp: Componente) {
         cerrarConfig()
-        panelConfig = LinearLayout(this).apply {
+        val contenido = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.BLACK); setPadding(32, 24, 32, 24)
             addView(TextView(this@OverlayService).apply {
                 text = when (comp.tipo) {
-                    "vista" -> "Configuración de Vista FPS"
-                    "vista_libre" -> "Configuración de Vista libre"
-                    "joystick" -> "Configuración de Joystick"
-                    "desplazar" -> "Configuración de Desplazamiento"
-                    else -> "Configuración de tecla"
+                    "vista" -> "Vista FPS"
+                    "vista_libre" -> "Vista libre"
+                    "joystick" -> "Joystick"
+                    "desplazar" -> "Desplazamiento"
+                    else -> "Tecla"
                 }
                 textSize = 22f; setTextColor(Color.WHITE)
             })
@@ -264,7 +268,11 @@ class OverlayService : Service() {
             addView(filaTamano)
             addView(boton("Cerrar") { cerrarConfig() })
         }
-        wm.addView(panelConfig, params(950, WindowManager.LayoutParams.WRAP_CONTENT, 1400, 100))
+        panelConfig = ScrollView(this).apply {
+            setBackgroundColor(Color.BLACK)
+            addView(contenido)
+        }
+        wm.addView(panelConfig, params(880, 950, 1480, 60))
     }
 
     private fun cerrarConfig() { panelConfig?.let { wm.removeView(it) }; panelConfig = null }
